@@ -1,0 +1,583 @@
+using System;
+using System.Collections.Generic; // Para List e Queue
+using System.Linq; // Para o .Where() nos logs
+
+// ===================================================
+// CLASSE: Log
+// ===================================================
+public class Log
+{
+    public DateTime DtAcesso { get; private set; }
+    public Usuario Usuario { get; private set; }
+    public bool TipoAcesso { get; private set; } // true=Autorizado, false=Negado
+
+    public Log(Usuario usuario, bool tipoAcesso)
+    {
+        this.DtAcesso = DateTime.Now;
+        this.Usuario = usuario;
+        this.TipoAcesso = tipoAcesso;
+    }
+
+    public override string ToString()
+    {
+        string status = TipoAcesso ? "Autorizado" : "Negado";
+        return $"[{DtAcesso}] - Usuário: {Usuario.Nome} ({Usuario.Id}) - Acesso: {status}";
+    }
+}
+
+// ===================================================
+// CLASSE: Ambiente
+// ===================================================
+public class Ambiente
+{
+    private const int MAX_LOGS = 100;
+
+    public int Id { get; private set; }
+    public string Nome { get; set; }
+    public Queue<Log> Logs { get; private set; }
+
+    public Ambiente(int id, string nome)
+    {
+        this.Id = id;
+        this.Nome = nome;
+        this.Logs = new Queue<Log>();
+    }
+
+    public void RegistrarLog(Log log)
+    {
+        if (this.Logs.Count >= MAX_LOGS)
+        {
+            this.Logs.Dequeue(); // Remove o log mais antigo
+        }
+        this.Logs.Enqueue(log); // Adiciona o novo log
+    }
+
+    public override bool Equals(object obj)
+    {
+        if (obj is Ambiente outro)
+        {
+            return this.Id == outro.Id;
+        }
+        return false;
+    }
+
+    public override int GetHashCode()
+    {
+        return this.Id.GetHashCode();
+    }
+}
+
+// ===================================================
+// CLASSE: Usuario
+// ===================================================
+public class Usuario
+{
+    public int Id { get; private set; }
+    public string Nome { get; set; }
+    public List<Ambiente> Ambientes { get; private set; }
+
+    public Usuario(int id, string nome)
+    {
+        this.Id = id;
+        this.Nome = nome;
+        this.Ambientes = new List<Ambiente>();
+    }
+
+    public bool ConcederPermissao(Ambiente ambiente)
+    {
+        if (!Ambientes.Contains(ambiente))
+        {
+            Ambientes.Add(ambiente);
+            return true; // Sucesso
+        }
+        return false; // Permissão já existia
+    }
+
+    public bool RevogarPermissao(Ambiente ambiente)
+    {
+        return Ambientes.Remove(ambiente); // Retorna true se removeu
+    }
+
+    // Método auxiliar para checar se o usuário pode acessar um ambiente
+    public bool PodeAcessar(Ambiente ambiente)
+    {
+        return this.Ambientes.Contains(ambiente);
+    }
+
+    public override bool Equals(object obj)
+    {
+        if (obj is Usuario outro)
+        {
+            return this.Id == outro.Id;
+        }
+        return false;
+    }
+
+    public override int GetHashCode()
+    {
+        return this.Id.GetHashCode();
+    }
+}
+
+// ===================================================
+// CLASSE: Cadastro (Gerenciador)
+// ===================================================
+public class Cadastro
+{
+    public List<Usuario> Usuarios { get; private set; }
+    public List<Ambiente> Ambientes { get; private set; }
+
+    public Cadastro()
+    {
+        this.Usuarios = new List<Usuario>();
+        this.Ambientes = new List<Ambiente>();
+    }
+
+    // --- Métodos de Usuário ---
+    public void AdicionarUsuario(Usuario usuario)
+    {
+        if (!Usuarios.Contains(usuario))
+        {
+            Usuarios.Add(usuario);
+        }
+    }
+
+    public bool RemoverUsuario(Usuario usuario)
+    {
+        Usuario usuarioParaRemover = PesquisarUsuario(usuario);
+        if (usuarioParaRemover != null)
+        {
+            // REGRA: Só pode remover se não tiver permissões
+            if (usuarioParaRemover.Ambientes.Count == 0)
+            {
+                return Usuarios.Remove(usuarioParaRemover);
+            }
+        }
+        return false; // Falha (não encontrado ou tem permissões)
+    }
+
+    public Usuario PesquisarUsuario(Usuario usuario)
+    {
+        return Usuarios.Find(u => u.Equals(usuario));
+    }
+
+    // --- Métodos de Ambiente ---
+    public void AdicionarAmbiente(Ambiente ambiente)
+    {
+        if (!Ambientes.Contains(ambiente))
+        {
+            Ambientes.Add(ambiente);
+        }
+    }
+
+    public bool RemoverAmbiente(Ambiente ambiente)
+    {
+        // Remove permissão de todos os usuários
+        foreach (Usuario u in Usuarios)
+        {
+            u.RevogarPermissao(ambiente);
+        }
+        return Ambientes.Remove(ambiente);
+    }
+
+    public Ambiente PesquisarAmbiente(Ambiente ambiente)
+    {
+        return Ambientes.Find(a => a.Equals(ambiente));
+    }
+    
+    // Métodos de Upload/Download removidos
+}
+
+// ===================================================
+// CLASSE: Program (Interface de Console)
+// ===================================================
+class Program
+{
+    // Objeto principal que armazena todos os dados em memória
+    static Cadastro cadastro = new Cadastro();
+
+    static void Main(string[] args)
+    {
+        // (!) Carrega os dados de teste
+        CargaPlacebo();
+        Console.WriteLine("Sistema de Controle de Acesso iniciado (Modo Demo).");
+
+        bool executando = true;
+        while (executando)
+        {
+            ExibirMenu();
+            string opcao = Console.ReadLine();
+
+            switch (opcao)
+            {
+                case "0":
+                    Console.WriteLine("Saindo do sistema...");
+                    executando = false;
+                    // Chamada ao Upload() removida
+                    break;
+                case "1":
+                    CadastrarAmbiente();
+                    break;
+                case "2":
+                    ConsultarAmbiente();
+                    break;
+                case "3":
+                    ExcluirAmbiente();
+                    break;
+                case "4":
+                    CadastrarUsuario();
+                    break;
+                case "5":
+                    ConsultarUsuario();
+                    break;
+                case "6":
+                    ExcluirUsuario();
+                    break;
+                case "7":
+                    ConcederPermissao();
+                    break;
+                case "8":
+                    RevogarPermissao();
+                    break;
+                case "9":
+                    RegistrarAcesso();
+                    break;
+                case "10":
+                    ConsultarLogs();
+                    break;
+                default:
+                    Console.WriteLine("\nOpção inválida. Tente novamente.");
+                    break;
+            }
+            if (executando) Pausar();
+        }
+    }
+
+    // --- MÉTODO NOVO: Carga de Dados Placebo ---
+    
+    static void CargaPlacebo()
+    {
+        Console.WriteLine("(!) MODO DE DEMONSTRAÇÃO: Carregando dados placebos...");
+
+        // 1. Criar Ambientes
+        Ambiente amb1 = new Ambiente(101, "Servidor Principal");
+        Ambiente amb2 = new Ambiente(102, "Sala de Reuniões");
+        Ambiente amb3 = new Ambiente(103, "Laboratório de Testes");
+        cadastro.AdicionarAmbiente(amb1);
+        cadastro.AdicionarAmbiente(amb2);
+        cadastro.AdicionarAmbiente(amb3);
+
+        // 2. Criar Usuários
+        Usuario user1 = new Usuario(1, "Alex (Eu)");
+        Usuario user2 = new Usuario(2, "Prof. Silva");
+        Usuario user3 = new Usuario(3, "Colega Beatriz");
+        cadastro.AdicionarUsuario(user1);
+        cadastro.AdicionarUsuario(user2);
+        cadastro.AdicionarUsuario(user3);
+
+        // 3. Conceder Permissões
+        user1.ConcederPermissao(amb1); // Alex -> Servidor
+        user1.ConcederPermissao(amb3); // Alex -> Lab
+        
+        user2.ConcederPermissao(amb1); // Prof -> Servidor
+        user2.ConcederPermissao(amb2); // Prof -> Sala
+        user2.ConcederPermissao(amb3); // Prof -> Lab
+        
+        user3.ConcederPermissao(amb2); // Beatriz -> Sala
+
+        // 4. Registrar alguns Logs falsos
+        // (Simulando que ocorreram acessos)
+        Log log1 = new Log(user1, true); // Alex (Autorizado) no Servidor
+        amb1.RegistrarLog(log1);
+        
+        Log log2 = new Log(user3, false); // Beatriz (Negado) no Lab
+        amb3.RegistrarLog(log2);
+        
+        Log log3 = new Log(user2, true); // Prof (Autorizado) no Lab
+        amb3.RegistrarLog(log3);
+        
+        Console.WriteLine("Dados carregados. Sistema pronto.\n");
+    }
+
+
+    // --- Métodos da Interface ---
+
+    static void ExibirMenu()
+    {
+        Console.Clear();
+        Console.WriteLine("--- Controle de Acesso IFSP (Modo Demo) ---");
+        Console.WriteLine("0. Sair");
+        Console.WriteLine("1. Cadastrar ambiente");
+        Console.WriteLine("2. Consultar ambiente");
+        Console.WriteLine("3. Excluir ambiente");
+        Console.WriteLine("4. Cadastrar usuario");
+        Console.WriteLine("5. Consultar usuario");
+        Console.WriteLine("6. Excluir usuario");
+        Console.WriteLine("7. Conceder permissão");
+        Console.WriteLine("8. Revogar permissão");
+        Console.WriteLine("9. Registrar acesso");
+        Console.WriteLine("10. Consultar logs de acesso");
+        Console.Write("\nEscolha uma opção: ");
+    }
+
+    static void CadastrarAmbiente()
+    {
+        Console.WriteLine("\n--- Cadastrar Ambiente ---");
+        int id = LerInteiro("Digite o ID do ambiente: ");
+        Console.Write("Digite o nome do ambiente: ");
+        string nome = Console.ReadLine();
+
+        Ambiente novoAmbiente = new Ambiente(id, nome);
+        
+        if (cadastro.PesquisarAmbiente(novoAmbiente) != null)
+        {
+            Console.WriteLine("Erro: Já existe um ambiente com este ID.");
+        }
+        else
+        {
+            cadastro.AdicionarAmbiente(novoAmbiente);
+            Console.WriteLine("Ambiente cadastrado com sucesso!");
+        }
+    }
+
+    static void ConsultarAmbiente()
+    {
+        Console.WriteLine("\n--- Consultar Ambiente ---");
+        int id = LerInteiro("Digite o ID do ambiente: ");
+        Ambiente amb = cadastro.PesquisarAmbiente(new Ambiente(id, ""));
+
+        if (amb != null)
+        {
+            Console.WriteLine($"ID: {amb.Id}");
+            Console.WriteLine($"Nome: {amb.Nome}");
+            Console.WriteLine($"Total de logs registrados: {amb.Logs.Count}");
+        }
+        else
+        {
+            Console.WriteLine("Ambiente não encontrado.");
+        }
+    }
+
+    static void ExcluirAmbiente()
+    {
+        Console.WriteLine("\n--- Excluir Ambiente ---");
+        int id = LerInteiro("Digite o ID do ambiente: ");
+        
+        if (cadastro.RemoverAmbiente(new Ambiente(id, "")))
+        {
+            Console.WriteLine("Ambiente removido com sucesso.");
+            Console.WriteLine("(Todas as permissões de acesso a este ambiente foram revogadas.)");
+        }
+        else
+        {
+            Console.WriteLine("Erro: Ambiente não encontrado.");
+        }
+    }
+
+    static void CadastrarUsuario()
+    {
+        Console.WriteLine("\n--- Cadastrar Usuário ---");
+        int id = LerInteiro("Digite o ID do usuário: ");
+        Console.Write("Digite o nome do usuário: ");
+        string nome = Console.ReadLine();
+
+        Usuario novoUsuario = new Usuario(id, nome);
+
+        if (cadastro.PesquisarUsuario(novoUsuario) != null)
+        {
+            Console.WriteLine("Erro: Já existe um usuário com este ID.");
+        }
+        else
+        {
+            cadastro.AdicionarUsuario(novoUsuario);
+            Console.WriteLine("Usuário cadastrado com sucesso!");
+        }
+    }
+
+    static void ConsultarUsuario()
+    {
+        Console.WriteLine("\n--- Consultar Usuário ---");
+        int id = LerInteiro("Digite o ID do usuário: ");
+        Usuario user = cadastro.PesquisarUsuario(new Usuario(id, ""));
+
+        if (user != null)
+        {
+            Console.WriteLine($"ID: {user.Id}");
+            Console.WriteLine($"Nome: {user.Nome}");
+            Console.WriteLine("Permissões:");
+            if (user.Ambientes.Count == 0)
+            {
+                Console.WriteLine(" (Nenhuma permissão concedida)");
+            }
+            else
+            {
+                foreach (Ambiente amb in user.Ambientes)
+                {
+                    Console.WriteLine($" - {amb.Nome} (ID: {amb.Id})");
+                }
+            }
+        }
+        else
+        {
+            Console.WriteLine("Usuário não encontrado.");
+        }
+    }
+
+    static void ExcluirUsuario()
+    {
+        Console.WriteLine("\n--- Excluir Usuário ---");
+        int id = LerInteiro("Digite o ID do usuário: ");
+        
+        if (cadastro.RemoverUsuario(new Usuario(id, "")))
+        {
+            Console.WriteLine("Usuário removido com sucesso.");
+        }
+        else
+        {
+            Console.WriteLine("Erro: Usuário não encontrado ou possui permissões ativas.");
+            Console.WriteLine("(Lembre-se: Usuários só podem ser removidos se não tiverem permissões.)");
+        }
+    }
+
+    static void ConcederPermissao()
+    {
+        Console.WriteLine("\n--- Conceder Permissão ---");
+        Usuario user = BuscarUsuarioPorID("Digite o ID do usuário: ");
+        if (user == null) return;
+
+        Ambiente amb = BuscarAmbientePorID("Digite o ID do ambiente: ");
+        if (amb == null) return;
+
+        if (user.ConcederPermissao(amb))
+        {
+            Console.WriteLine($"Permissão para '{amb.Nome}' concedida a '{user.Nome}'.");
+        }
+        else
+        {
+            Console.WriteLine("Erro: Usuário já possui essa permissão.");
+        }
+    }
+
+    static void RevogarPermissao()
+    {
+        Console.WriteLine("\n--- Revogar Permissão ---");
+        Usuario user = BuscarUsuarioPorID("Digite o ID do usuário: ");
+        if (user == null) return;
+
+        Ambiente amb = BuscarAmbientePorID("Digite o ID do ambiente: ");
+        if (amb == null) return;
+
+        if (user.RevogarPermissao(amb))
+        {
+            Console.WriteLine($"Permissão para '{amb.Nome}' revogada de '{user.Nome}'.");
+        }
+        else
+        {
+            Console.WriteLine("Erro: Usuário não possuía essa permissão.");
+        }
+    }
+
+    static void RegistrarAcesso()
+    {
+        Console.WriteLine("\n--- Registrar Acesso ---");
+        Usuario user = BuscarUsuarioPorID("Digite o ID do usuário: ");
+        if (user == null) return;
+
+        Ambiente amb = BuscarAmbientePorID("Digite o ID do ambiente: ");
+        if (amb == null) return;
+
+        bool autorizado = user.PodeAcessar(amb);
+        Log novoLog = new Log(user, autorizado);
+        amb.RegistrarLog(novoLog);
+
+        if (autorizado)
+        {
+            Console.WriteLine($"Acesso AUTORIZADO para {user.Nome} no ambiente {amb.Nome}.");
+        }
+        else
+        {
+            Console.WriteLine($"Acesso NEGADO para {user.Nome} no ambiente {amb.Nome}.");
+        }
+        Console.WriteLine("Log registrado.");
+    }
+
+    static void ConsultarLogs()
+    {
+        Console.WriteLine("\n--- Consultar Logs de Acesso ---");
+        Ambiente amb = BuscarAmbientePorID("Digite o ID do ambiente: ");
+        if (amb == null) return;
+
+        if (amb.Logs.Count == 0)
+        {
+            Console.WriteLine("Nenhum log registrado para este ambiente.");
+            return;
+        }
+
+        Console.Write("Filtrar? (1=Todos, 2=Autorizados, 3=Negados): ");
+        string filtro = Console.ReadLine();
+
+        var logsParaExibir = amb.Logs.AsEnumerable();
+
+        if (filtro == "2")
+        {
+            logsParaExibir = amb.Logs.Where(log => log.TipoAcesso == true);
+        }
+        else if (filtro == "3")
+        {
+            logsParaExibir = amb.Logs.Where(log => log.TipoAcesso == false);
+        }
+        
+        Console.WriteLine($"\nExibindo {logsParaExibir.Count()} logs para o ambiente '{amb.Nome}':");
+        foreach (Log log in logsParaExibir)
+        {
+            Console.WriteLine(log.ToString());
+        }
+    }
+
+
+    // --- Métodos Auxiliares ---
+
+    static void Pausar()
+    {
+        Console.Write("\nPressione Enter para continuar...");
+        Console.ReadLine();
+    }
+
+    static int LerInteiro(string prompt)
+    {
+        int valor = 0;
+        bool valido = false;
+        while (!valido)
+        {
+            Console.Write(prompt);
+            valido = int.TryParse(Console.ReadLine(), out valor);
+            if (!valido)
+            {
+                Console.WriteLine("Valor inválido. Digite apenas números.");
+            }
+        }
+        return valor;
+    }
+
+    static Usuario BuscarUsuarioPorID(string prompt)
+    {
+        int id = LerInteiro(prompt);
+        Usuario user = cadastro.PesquisarUsuario(new Usuario(id, ""));
+        if (user == null)
+        {
+            Console.WriteLine("Usuário não encontrado.");
+        }
+        return user;
+    }
+
+    static Ambiente BuscarAmbientePorID(string prompt)
+    {
+        int id = LerInteiro(prompt);
+        Ambiente amb = cadastro.PesquisarAmbiente(new Ambiente(id, ""));
+        if (amb == null)
+        {
+            Console.WriteLine("Ambiente não encontrado.");
+        }
+        return amb;
+    }
+}
